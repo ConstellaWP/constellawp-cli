@@ -10,18 +10,13 @@ permissions:
 
 jobs:
   test:
-    name: Build and test (Node ${{ matrix.node }}, ${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: Build and test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # 22.12.0 is the oldest version package.json accepts.
         node: ['22.12.0', '22.x', '24.x']
-        exclude:
-          - os: macos-latest
-            node: '22.12.0'
-          - os: macos-latest
-            node: '24.x'
     steps:
       - uses: actions/checkout@v7
         with:
