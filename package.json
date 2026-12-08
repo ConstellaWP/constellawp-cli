@@ -1,0 +1,52 @@
+{
+  "name": "constellawp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Command-line client for ConstellaWP, the WordPress fleet maintenance service.",
+  "keywords": [
+    "constellawp",
+    "wordpress",
+    "cli",
+    "backups",
+    "maintenance"
+  ],
+  "homepage": "https://constellawp.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Digilia/constellawp-cli.git"
+  },
+  "license": "MIT",
+  "author": "Digilia",
+  "type": "module",
+  "bin": {
+    "constellawp": "dist/cli/bin.js",
+    "cswp": "dist/cli/bin.js"
+  },
+  "exports": {
+    "./api": {
+      "types": "./dist/api/index.d.ts",
+      "default": "./dist/api/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.tsbuildinfo"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "node --eval \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "pretest": "node --eval \"require('node:fs').rmSync('.test-build',{recursive:true,force:true})\" && tsc -p tsconfig.test.json",
+    "test": "node --test \".test-build/test/**/*.test.js\"",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "commander": "15.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "7.0.2"
+  }
+}
