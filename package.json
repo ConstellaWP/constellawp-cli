@@ -13,7 +13,7 @@
   "homepage": "https://constellawp.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Digilia/constellawp-cli.git"
+    "url": "git+https://github.com/ConstellaWP/constellawp-cli.git"
   },
   "license": "MIT",
   "author": "Digilia",

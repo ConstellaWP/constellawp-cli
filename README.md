@@ -12,7 +12,7 @@ This is an early version. It covers what the ConstellaWP API offers today, which
 ## Install from source
 
 ```sh
-git clone https://github.com/Digilia/constellawp-cli.git
+git clone https://github.com/ConstellaWP/constellawp-cli.git
 cd constellawp-cli
 npm ci
 npm pack
