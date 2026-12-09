@@ -1,6 +1,6 @@
 {
   "name": "constellawp",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Command-line client for ConstellaWP, the WordPress fleet maintenance service.",
   "keywords": [
     "constellawp",
