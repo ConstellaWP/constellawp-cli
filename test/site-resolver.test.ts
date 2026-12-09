@@ -35,7 +35,7 @@ describe('<site> argument', () => {
       () => findSite(SITES, 'example'),
       (error: unknown) =>
         error instanceof CliError
-        && error.exitCode === ExitCode.Error
+        && error.exitCode === ExitCode.Usage
         && /matches 2 sites/.test(error.message)
         && error.message.includes('shop.example.com')
         && error.message.includes('www.blog.example.com'),
@@ -43,7 +43,10 @@ describe('<site> argument', () => {
   });
 
   it('says when nothing matches', () => {
-    assert.throws(() => findSite(SITES, 'nothing-like-this'), /No site matches "nothing-like-this"/);
+    assert.throws(
+      () => findSite(SITES, 'nothing-like-this'),
+      (error: unknown) => error instanceof CliError && error.exitCode === ExitCode.NotFound && /No site matches "nothing-like-this"/.test(error.message),
+    );
     assert.throws(
       () => findSite(SITES, '  '),
       (error: unknown) => error instanceof CliError && error.exitCode === ExitCode.Usage,

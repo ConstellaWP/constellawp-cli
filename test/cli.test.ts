@@ -53,18 +53,18 @@ describe('command line', () => {
       assert.match(result.stderr, /CONSTELLAWP_TOKEN/);
     });
 
-    it('1 when not logged in', async () => {
+    it('5 when not logged in', async () => {
       const result = await runCli(['sites', 'list']);
 
-      assert.equal(result.code, ExitCode.Error);
+      assert.equal(result.code, ExitCode.Unauthenticated);
       assert.match(result.stderr, /You are not logged in\./);
       assert.match(result.stderr, /constellawp auth login/);
     });
 
-    it('1 when the token is refused, naming where it came from', async () => {
+    it('5 when the token is refused, naming where it came from', async () => {
       const result = await runCli(['sites', 'list'], { env: { ...env, CONSTELLAWP_TOKEN: OTHER_TOKEN } });
 
-      assert.equal(result.code, ExitCode.Error);
+      assert.equal(result.code, ExitCode.Unauthenticated);
       assert.match(result.stderr, /CONSTELLAWP_TOKEN was refused by 127\.0\.0\.1/);
       assert.equal(result.stdout, '');
     });
@@ -79,13 +79,13 @@ describe('command line', () => {
       assert.match(url.stderr, /CONSTELLAWP_API_URL: .*must use https/);
     });
 
-    it('1 for a site that matches nothing, or several', async () => {
+    it('7 for a site that matches nothing, 2 for one that matches several', async () => {
       const none = await runCli(['backups', 'list', 'nothing'], { env });
-      assert.equal(none.code, ExitCode.Error);
+      assert.equal(none.code, ExitCode.NotFound);
       assert.match(none.stderr, /No site matches "nothing"/);
 
       const several = await runCli(['backups', 'list', 'example'], { env });
-      assert.equal(several.code, ExitCode.Error);
+      assert.equal(several.code, ExitCode.Usage);
       assert.match(several.stderr, /matches 2 sites/);
     });
   });
@@ -168,7 +168,7 @@ describe('command line', () => {
       assert.doesNotMatch(status.stdout, new RegExp(TOKEN.slice(10, 30)));
 
       const defaultProfile = await runCli(['sites', 'list'], { env: { XDG_CONFIG_HOME: config } });
-      assert.equal(defaultProfile.code, ExitCode.Error);
+      assert.equal(defaultProfile.code, ExitCode.Unauthenticated);
 
       const logout = await runCli(['auth', 'logout', '--profile', 'work'], { env: { XDG_CONFIG_HOME: config } });
       assert.equal(logout.code, ExitCode.Ok);
@@ -187,7 +187,7 @@ describe('command line', () => {
         input: OTHER_TOKEN,
       });
 
-      assert.equal(result.code, ExitCode.Error);
+      assert.equal(result.code, ExitCode.Unauthenticated);
       assert.match(result.stderr, /refused this token/);
       assert.throws(() => statSync(join(config, 'constellawp', 'config.json')));
     });

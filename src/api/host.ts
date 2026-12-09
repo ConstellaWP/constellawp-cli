@@ -34,7 +34,7 @@ export function parseToken(token: string): ParsedToken {
   if (!match) {
     throw new ConfigurationError(
       'This does not look like a ConstellaWP API token. A token looks like 12|cwp_… '
-        + '(a number, a vertical bar, then the secret): copy it whole from Settings → Security.',
+        + '(a number, a vertical bar, then the secret): copy it whole from Settings → API tokens.',
     );
   }
 

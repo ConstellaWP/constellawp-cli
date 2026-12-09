@@ -74,3 +74,47 @@ export function address(url: string | null | undefined): string {
 export function orEmpty(value: string | null | undefined): string {
   return value === null || value === undefined || value === '' ? EMPTY : value;
 }
+
+/** "1 site", "3 sites". */
+export function plural(count: number, one: string, many = `${one}s`): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+/**
+ * Seconds from "90", "90s", "30m", "2h" or "1h30m". Throws a message that
+ * names the option when the value is none of those.
+ */
+export function parseDuration(value: string): number {
+  const text = value.trim().toLowerCase();
+
+  if (/^\d+$/.test(text)) {
+    return Number(text);
+  }
+
+  const match = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(text);
+
+  if (match === null || text === '') {
+    throw new Error(`"${value}" is not a duration: use seconds (90), or 90s, 30m, 2h, 1h30m.`);
+  }
+
+  const [, hours = '0', minutes = '0', seconds = '0'] = match;
+
+  return Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
+}
+
+/** "45 s", "12 min", "2 h 5 min". */
+export function durationWords(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.round(totalSeconds));
+
+  if (seconds < 60) {
+    return `${seconds} s`;
+  }
+
+  if (seconds < 3600) {
+    return `${Math.floor(seconds / 60)} min${seconds % 60 === 0 || seconds >= 600 ? '' : ` ${seconds % 60} s`}`;
+  }
+
+  const minutes = Math.floor((seconds % 3600) / 60);
+
+  return `${Math.floor(seconds / 3600)} h${minutes === 0 ? '' : ` ${minutes} min`}`;
+}
