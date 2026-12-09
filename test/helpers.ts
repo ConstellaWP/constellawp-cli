@@ -554,7 +554,11 @@ function serveArchive(request: RecordedRequest, response: ServerResponse, archiv
   });
 
   if (cutAt !== undefined && cutAt < body.length) {
-    response.write(body.subarray(0, cutAt), () => response.destroy());
+    // Close the connection the polite way (FIN) once the bytes are out, short
+    // of the announced length. destroy() sends a reset instead, and on Node 24
+    // the client sometimes saw it before the bytes: nothing was kept, so there
+    // was nothing to resume and the test failed now and then.
+    response.write(body.subarray(0, cutAt), () => response.socket?.end());
     return;
   }
 
