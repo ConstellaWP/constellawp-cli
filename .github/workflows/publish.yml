@@ -1,0 +1,92 @@
+name: Publish
+
+# Stages a version of the package on npm when its tag (v1.2.3) is pushed.
+#
+# - Trusted publishing: npm checks with GitHub (OIDC) that this workflow, in
+#   this repository and this environment, asks. No npm token exists anywhere.
+# - Staged publishing: the version waits on npm until a maintainer approves
+#   it, with two-factor authentication (npmjs.com, Staged Packages, or
+#   `npm stage approve <id>`). Nothing goes live from CI alone.
+# - Provenance: npm attests which commit and workflow built the package,
+#   once the repository is public.
+#
+# What must exist first is in RELEASING.md.
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    name: Stage ${{ github.ref_name }} on npm
+    runs-on: ubuntu-latest
+    # Named in the trusted publisher's settings on npmjs.com. Add required
+    # reviewers to it on GitHub to approve each run before it starts.
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+          registry-url: 'https://registry.npmjs.org'
+          # A release is built from the lockfile alone, never from a cache.
+          package-manager-cache: false
+
+      # Trusted publishing needs npm 11.5.1 or later, staged publishing 11.15.0.
+      - name: Use npm 11.21.3
+        run: npm install --global npm@11.21.3
+
+      - name: Check that the tag is the package's version
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::The tag $TAG does not match the version in package.json ($version)."
+            exit 1
+          fi
+
+      - run: npm ci
+
+      - run: npm test
+
+      - name: Pack, install globally and run both commands
+        shell: bash
+        run: |
+          tarball="$(npm pack --silent | tail -n 1)"
+          prefix="$RUNNER_TEMP/global"
+          npm install --global --prefix "$prefix" "./$tarball"
+          "$prefix/bin/constellawp" --version
+          "$prefix/bin/cswp" --help > /dev/null
+
+      - name: Stage on npm
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          # A pre-release (v1.2.0-beta.1) goes to the "next" dist-tag, never to "latest".
+          if [[ "$TAG" == *-* ]]; then dist_tag=next; else dist_tag=latest; fi
+          npm stage publish --tag "$dist_tag"
+          {
+            echo "### ${TAG} is staged on npm"
+            echo
+            echo "It is not public yet. Approve it with two-factor authentication:"
+            echo "on npmjs.com (constellawp, Staged Packages), or with"
+            echo "\`npm stage list constellawp\` then \`npm stage approve <stage-id>\`."
+            echo
+            echo "Then update the Homebrew formula: \`node scripts/update-formula.mjs ${TAG#v}\`."
+          } >> "$GITHUB_STEP_SUMMARY"

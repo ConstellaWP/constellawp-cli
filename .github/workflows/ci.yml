@@ -36,8 +36,12 @@ jobs:
       - name: Pack, install globally and run both commands
         shell: bash
         run: |
-          npm pack
+          tarball="$(npm pack --silent | tail -n 1)"
           prefix="$RUNNER_TEMP/global"
-          npm install --global --prefix "$prefix" ./constellawp-0.0.0.tgz
+          npm install --global --prefix "$prefix" "./$tarball"
           "$prefix/bin/constellawp" --help
           "$prefix/bin/cswp" --version
+          # Not logged in: exit code 5, as the Homebrew formula's test expects.
+          status=0
+          HOME="$RUNNER_TEMP" XDG_CONFIG_HOME="$RUNNER_TEMP/config" "$prefix/bin/cswp" sites list || status=$?
+          test "$status" -eq 5

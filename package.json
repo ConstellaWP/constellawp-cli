@@ -1,7 +1,6 @@
 {
   "name": "constellawp",
   "version": "0.0.0",
-  "private": true,
   "description": "Command-line client for ConstellaWP, the WordPress fleet maintenance service.",
   "keywords": [
     "constellawp",
@@ -14,6 +13,9 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ConstellaWP/constellawp-cli.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ConstellaWP/constellawp-cli/issues"
   },
   "license": "MIT",
   "author": "Digilia",
@@ -48,5 +50,9 @@
   "devDependencies": {
     "@types/node": "22.20.7",
     "typescript": "7.0.2"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }
