@@ -1,5 +1,5 @@
 import type { Site } from '../api/types.js';
-import { CliError, UsageError } from './errors.js';
+import { CliError, ExitCode, UsageError } from './errors.js';
 import { address } from './format.js';
 import { clean } from './output.js';
 
@@ -37,7 +37,7 @@ export function findSite(sites: Site[], query: string, bin = 'constellawp'): Sit
     }
   }
 
-  throw new CliError(`No site matches "${clean(wanted)}".`, undefined, `List your sites with: ${bin} sites list`);
+  throw new CliError(`No site matches "${clean(wanted)}".`, ExitCode.NotFound, `List your sites with: ${bin} sites list`);
 }
 
 /** `shop.example.com/blog` for `https://www.shop.example.com/blog/`. */
@@ -52,18 +52,19 @@ export function normalizeAddress(value: string): string {
 }
 
 function ambiguous(query: string, matches: Site[]): CliError {
-  const width = Math.max(...matches.slice(0, SHOWN_CANDIDATES).map((site) => clean(site.name).length));
-  const lines = matches
-    .slice(0, SHOWN_CANDIDATES)
-    .map((site) => `  ${clean(site.name).padEnd(width)}  ${clean(address(site.url))}  ${site.id}`);
+  const shown = matches.slice(0, SHOWN_CANDIDATES);
+  const width = Math.max(...shown.map((site) => clean(site.name).length));
+  const addressWidth = Math.max(...shown.map((site) => clean(address(site.url)).length));
+  const lines = shown.map(
+    (site) => `  ${clean(site.name).padEnd(width)}  ${clean(address(site.url)).padEnd(addressWidth)}  ${site.id}`,
+  );
 
   if (matches.length > SHOWN_CANDIDATES) {
     lines.push(`  … and ${matches.length - SHOWN_CANDIDATES} more`);
   }
 
-  return new CliError(
+  return new UsageError(
     `"${clean(query)}" matches ${matches.length} sites:\n${lines.join('\n')}`,
-    undefined,
     'Name the site by its domain or its ID instead.',
   );
 }

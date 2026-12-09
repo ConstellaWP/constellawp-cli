@@ -7,7 +7,23 @@
  */
 
 import { resolveApiOrigin } from './host.js';
-import type { Backup, DownloadUrl, JobReference, Me, Paginated, Site } from './types.js';
+import type {
+  Backup,
+  DownloadUrl,
+  ExtensionRow,
+  FleetUpdateRow,
+  Job,
+  JobAccepted,
+  JobReference,
+  Me,
+  Overview,
+  Paginated,
+  Site,
+  SiteUpdates,
+  UpdateRequest,
+  UpdatesAccepted,
+  Vulnerability,
+} from './types.js';
 
 export const API_PREFIX = '/api/v1';
 export const DEFAULT_TIMEOUT_MS = 30_000;
@@ -18,6 +34,8 @@ const MAX_RATE_LIMIT_RETRIES = 3;
 const MAX_RETRY_AFTER_SECONDS = 60;
 /** Stops a list whose `links.next` never ends. */
 const MAX_PAGES = 1_000;
+/** Attempts after a lost answer to an action sent with an `Idempotency-Key`. */
+const MAX_ACTION_RETRIES = 2;
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -75,8 +93,43 @@ export interface PaginateOptions {
   query?: RequestOptions['query'];
   /** Items per page, 1 to 100. Carried over to every page. */
   perPage?: number;
+  /** Stop once this many items are read; every page otherwise. */
+  limit?: number;
   signal?: AbortSignal;
 }
+
+export interface ActionOptions {
+  /**
+   * Makes the action safe to send again: the API answers a repeat of it,
+   * within a day, with its first answer. The client then retries an action
+   * whose answer was lost (no answer, timeout, 502 to 504), with the same key.
+   */
+  idempotencyKey?: string;
+  signal?: AbortSignal;
+}
+
+export type SiteFilters = {
+  search?: string;
+  client?: string;
+  tag?: string;
+  environment?: 'production' | 'staging' | 'development' | 'local';
+  state?: 'online' | 'offline' | 'unreachable' | 'disconnected' | 'revoked';
+  has_updates?: boolean;
+  has_vulnerabilities?: boolean;
+};
+
+export type JobFilters = {
+  /** A site ID. */
+  site?: string;
+  status?: 'queued' | 'running' | 'success' | 'warning' | 'failed';
+  type?: string;
+};
+
+export type VulnerabilityFilters = {
+  /** Open findings by default; `resolved` for the history. */
+  status?: 'open' | 'resolved';
+  severity?: 'critical' | 'high' | 'medium' | 'low' | 'none';
+};
 
 interface RawResponse {
   status: number;
@@ -111,15 +164,47 @@ export class ApiClient {
     return this.request<Me>('GET', '/me', { signal });
   }
 
-  /** Every site of the organization, sorted by name. The list is not paginated. */
-  async listSites(signal?: AbortSignal): Promise<Site[]> {
-    const payload = await this.request<Paginated<Site> | Site[] | undefined>('GET', '/sites', { signal });
+  /** The state of the fleet in one call. */
+  overview(signal?: AbortSignal): Promise<Overview> {
+    return this.request<Overview>('GET', '/overview', { signal });
+  }
+
+  /** Every site the token reaches, sorted by name. The list is not paginated. */
+  async listSites(filters: SiteFilters = {}, signal?: AbortSignal): Promise<Site[]> {
+    const payload = await this.request<Paginated<Site> | Site[] | undefined>('GET', '/sites', { query: filters, signal });
 
     if (Array.isArray(payload)) {
       return payload;
     }
 
     return payload?.data ?? [];
+  }
+
+  async getSite(siteId: string, signal?: AbortSignal): Promise<Site> {
+    return unwrap(await this.request<{ data: Site }>('GET', `/sites/${encodeURIComponent(siteId)}`, { signal }));
+  }
+
+  /** What waits to be updated on a site, and what a backup first would need. */
+  siteUpdates(siteId: string, signal?: AbortSignal): Promise<SiteUpdates> {
+    return this.request<SiteUpdates>('GET', `/sites/${encodeURIComponent(siteId)}/updates`, { signal });
+  }
+
+  /** The sites with updates waiting. Not paginated. */
+  async fleetUpdates(signal?: AbortSignal): Promise<FleetUpdateRow[]> {
+    return (await this.request<Paginated<FleetUpdateRow> | undefined>('GET', '/updates', { signal }))?.data ?? [];
+  }
+
+  /** Every site where a plugin or a theme is installed, and whether it is up to date. Not paginated. */
+  async extensionUpdates(
+    extension: { plugin: string } | { theme: string },
+    signal?: AbortSignal,
+  ): Promise<ExtensionRow[]> {
+    return (await this.request<Paginated<ExtensionRow> | undefined>('GET', '/updates', { query: extension, signal }))?.data ?? [];
+  }
+
+  /** Starts updates on a site. `backup_first` must say yes or no. */
+  runUpdates(siteId: string, body: UpdateRequest, options: ActionOptions = {}): Promise<UpdatesAccepted> {
+    return this.action<UpdatesAccepted>(`/sites/${encodeURIComponent(siteId)}/updates`, body, options);
   }
 
   /** Every backup of a site, newest first, all pages read. */
@@ -130,6 +215,11 @@ export class ApiClient {
     });
   }
 
+  /** Starts a full backup of a site. */
+  createBackup(siteId: string, body: { description?: string } = {}, options: ActionOptions = {}): Promise<JobAccepted> {
+    return this.action<JobAccepted>(`/sites/${encodeURIComponent(siteId)}/backups`, body, options);
+  }
+
   /** A presigned link to a backup archive, valid two hours. */
   createDownloadUrl(siteId: string, backupId: string, signal?: AbortSignal): Promise<DownloadUrl> {
     return this.request<DownloadUrl>(
@@ -137,6 +227,52 @@ export class ApiClient {
       `/sites/${encodeURIComponent(siteId)}/backups/${encodeURIComponent(backupId)}/download-url`,
       { signal },
     );
+  }
+
+  /** Jobs, newest first. Reads every page unless `limit` stops it earlier. */
+  listJobs(filters: JobFilters = {}, options: Omit<PaginateOptions, 'query'> = {}): Promise<Job[]> {
+    return this.paginate<Job>('/jobs', { perPage: pageSize(options.limit), ...options, query: filters });
+  }
+
+  async getJob(jobId: string, signal?: AbortSignal): Promise<Job> {
+    return unwrap(await this.request<{ data: Job }>('GET', `/jobs/${encodeURIComponent(jobId)}`, { signal }));
+  }
+
+  /** Starts a failed job again. The API answers with the job, queued once more. */
+  retryJob(jobId: string, options: ActionOptions = {}): Promise<JobAccepted> {
+    return this.action<JobAccepted>(`/jobs/${encodeURIComponent(jobId)}/retry`, undefined, options);
+  }
+
+  /** Known vulnerabilities, across the fleet or on one site, newest first. */
+  listVulnerabilities(
+    siteId: string | null,
+    filters: VulnerabilityFilters = {},
+    options: Omit<PaginateOptions, 'query'> = {},
+  ): Promise<Vulnerability[]> {
+    const path = siteId === null ? '/vulnerabilities' : `/sites/${encodeURIComponent(siteId)}/vulnerabilities`;
+
+    return this.paginate<Vulnerability>(path, { perPage: pageSize(options.limit), ...options, query: filters });
+  }
+
+  /**
+   * Sends an action (`POST`). With an idempotency key, an action whose answer
+   * never came is sent again with the same key, so it runs once at most.
+   * A refusal is never retried: the API answered.
+   */
+  async action<T>(path: string, body: unknown, options: ActionOptions = {}): Promise<T> {
+    const request: RequestOptions = { body, idempotencyKey: options.idempotencyKey, signal: options.signal };
+
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await this.request<T>('POST', path, request);
+      } catch (error) {
+        if (options.idempotencyKey === undefined || attempt >= MAX_ACTION_RETRIES || !answerWasLost(error)) {
+          throw error;
+        }
+
+        await this.#sleep((attempt + 1) * 1000);
+      }
+    }
   }
 
   /** Calls `path`, relative to `/api/v1`, and returns the decoded JSON body. */
@@ -171,6 +307,11 @@ export class ApiClient {
       });
 
       items.push(...(page?.data ?? []));
+
+      if (options.limit !== undefined && items.length >= options.limit) {
+        return items.slice(0, options.limit);
+      }
+
       url = this.#nextPage(page?.links?.next, options.perPage);
     }
 
@@ -340,6 +481,36 @@ export class ApiClient {
       },
     );
   }
+}
+
+/** An action whose outcome is unknown: sent again with the same key, it runs once at most. */
+function answerWasLost(error: unknown): boolean {
+  if (!(error instanceof ApiError)) {
+    return false;
+  }
+
+  return (
+    error.code === 'timeout'
+    || error.code === 'network_error'
+    || error.code === 'idempotency_in_progress'
+    || error.status === 502
+    || error.status === 503
+    || error.status === 504
+  );
+}
+
+/** The page size for a list read up to `limit` items: no larger than needed, 100 at most. */
+function pageSize(limit: number | undefined): number {
+  return limit === undefined ? 100 : Math.min(Math.max(Math.trunc(limit), 1), 100);
+}
+
+/** `{data: …}` → `…`, refusing an answer without it. */
+function unwrap<T>(payload: { data: T } | undefined): T {
+  if (payload === undefined || payload === null || typeof payload !== 'object' || !('data' in payload)) {
+    throw new ApiError(0, 'invalid_response', 'The API answered without the expected data.');
+  }
+
+  return payload.data;
 }
 
 /** `Retry-After` in seconds, from a number of seconds or an HTTP date. */

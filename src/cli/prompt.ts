@@ -88,3 +88,51 @@ export async function readAll(input: AsyncIterable<string | Buffer>): Promise<st
 
   return Buffer.concat(chunks).toString('utf8');
 }
+
+/**
+ * Asks a yes or no question on a terminal, `[Y/n]` or `[y/N]` after it.
+ * An empty answer takes the default; anything else asks again. Ctrl-C and
+ * Ctrl-D cancel (exit code 130).
+ */
+export async function askYesNo(
+  question: string,
+  defaultYes: boolean,
+  input: NodeJS.ReadableStream,
+  output: NodeJS.WritableStream,
+): Promise<boolean> {
+  const { createInterface } = await import('node:readline');
+  const lines = createInterface({ input, output, terminal: (input as { isTTY?: boolean }).isTTY === true });
+  const suffix = defaultYes ? '[Y/n]' : '[y/N]';
+
+  try {
+    return await new Promise<boolean>((resolve, reject) => {
+      const cancel = () => reject(new CliError('Cancelled: nothing was started.', ExitCode.Interrupted));
+      const ask = () => {
+        lines.question(`${question} ${suffix} `, (answer) => {
+          const value = answer.trim().toLowerCase();
+
+          if (value === '') {
+            resolve(defaultYes);
+          } else if (value === 'y' || value === 'yes') {
+            resolve(true);
+          } else if (value === 'n' || value === 'no') {
+            resolve(false);
+          } else {
+            output.write('Answer y (yes) or n (no).\n');
+            ask();
+          }
+        });
+      };
+
+      lines.once('SIGINT', () => {
+        output.write('\n');
+        cancel();
+      });
+      lines.once('close', cancel);
+      ask();
+    });
+  } finally {
+    lines.removeAllListeners('close');
+    lines.close();
+  }
+}
