@@ -254,6 +254,23 @@ export const VULNERABILITY: Vulnerability = {
   resolved_at: null,
 };
 
+/** Across the fleet: the same vulnerability on two sites, and another with no CVE. */
+export const FLEET_VULNERABILITIES: Vulnerability[] = [
+  VULNERABILITY,
+  { ...VULNERABILITY, id: 'v-2', site: { id: SHOP.id, name: SHOP.name }, component: { ...VULNERABILITY.component, installed_version: '2.9.0' } },
+  {
+    ...VULNERABILITY,
+    id: 'v-3',
+    component: { type: 'theme', slug: 'aube', name: 'Aube', installed_version: '1.4.0' },
+    title: 'Aube <= 1.4.0 - Missing Authorization',
+    severity: 'low',
+    score: 4.3,
+    cve: null,
+    record_url: 'https://www.wordfence.com/threat-intel/vulnerabilities/id/aube',
+    notices: [VULNERABILITY.notices[0] as Vulnerability['notices'][number]],
+  },
+];
+
 export interface FakeApiOptions {
   backups?: Record<string, Backup[]>;
   token?: string;
@@ -476,7 +493,7 @@ export async function startFakeApi(options: FakeApiOptions = {}): Promise<FakeAp
     } else if (siteOf && rest === '/vulnerabilities') {
       sendJson(response, 200, page(url, siteOf.id === ATELIER.id ? [VULNERABILITY] : [], 50));
     } else if (path === '/vulnerabilities') {
-      sendJson(response, 200, page(url, [VULNERABILITY], 50));
+      sendJson(response, 200, page(url, FLEET_VULNERABILITIES, 50));
     } else if (path === '/updates') {
       const plugin = url.searchParams.get('plugin');
       const theme = url.searchParams.get('theme');

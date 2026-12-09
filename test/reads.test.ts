@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
+import { attentionCommands } from '../src/cli/commands/status.js';
 import { ExitCode } from '../src/cli/errors.js';
 import { ATELIER, BLOG, job, OVERVIEW, runCli, SHOP, siteUpdates, startFakeApi, TOKEN, VULNERABILITY, type FakeApi } from './helpers.js';
 
@@ -42,7 +43,22 @@ describe('reads (C.2)', () => {
       assert.match(result.stdout, /Agent\s+an update is available on 1 site/);
       assert.match(result.stdout, /Vulnerabilities\s+1 critical, 2 medium \(open\)/);
       assert.match(result.stdout, /Jobs\s+1 running, 2 failed in the last 24 hours/);
-      assert.match(result.stdout, /4 things need attention/);
+      assert.match(result.stdout, /4 things need attention\. See them with: constellawp sites list, constellawp jobs list --status failed, constellawp vulnerabilities$/m);
+    });
+
+    it('points only at what the count is made of', () => {
+      const none = { critical: 0, high: 0, medium: 3, low: 0, none: 0, unrated: 0 };
+
+      assert.deepEqual(attentionCommands({ ...OVERVIEW, sites: { ...OVERVIEW.sites, disconnected: 0 }, jobs: { running: 0, failed_last_24h: 0 }, attention: 1 }, 'cswp'), [
+        'cswp vulnerabilities',
+      ]);
+      assert.deepEqual(
+        attentionCommands({ ...OVERVIEW, sites: { ...OVERVIEW.sites, offline: 1, disconnected: 0 }, vulnerabilities: none, jobs: { running: 0, failed_last_24h: 0 } }, 'cswp'),
+        ['cswp sites list'],
+      );
+      assert.deepEqual(attentionCommands({ ...OVERVIEW, sites: { ...OVERVIEW.sites, disconnected: 0 }, vulnerabilities: null }, 'cswp'), [
+        'cswp jobs list --status failed',
+      ]);
     });
   });
 
@@ -160,15 +176,25 @@ describe('reads (C.2)', () => {
   });
 
   describe('vulnerabilities', () => {
-    it('shows each finding with the notices its source asks for', async () => {
+    it('lists each vulnerability once, with its sites, and the notices of its sources once at the end', async () => {
       const result = await runCli(['vulnerabilities'], { env });
 
       assert.equal(result.code, ExitCode.Ok, result.stderr);
-      assert.match(result.stdout, /MEDIUM 6\.4\s+Aurora Gallery <= 2\.9\.1 - Stored Cross-Site Scripting/);
-      assert.match(result.stdout, /Atelier Nord: plugin Aurora Gallery 2\.8\.0 \(aurora-gallery\), open since/);
-      assert.match(result.stdout, /CVE-2026-0001\s+https:\/\/www\.wordfence\.com/);
-      assert.match(result.stdout, /Copyright 2026 Defiant Inc\. License: Defiant licence \(https:\/\/example\.com\/licence\)/);
-      assert.match(result.stdout, /Copyright MITRE\./);
+      const blocks = result.stdout.trimEnd().split('\n\n');
+      assert.equal(blocks.length, 3, result.stdout);
+
+      const [aurora, aube, notices] = blocks as [string, string, string];
+      assert.deepEqual(aurora.split('\n').map((line) => line.replace(/open since .*$/, 'open since …')), [
+        'MEDIUM 6.4  Aurora Gallery <= 2.9.1 - Stored Cross-Site Scripting',
+        '  CVE-2026-0001  https://www.wordfence.com/threat-intel/vulnerabilities/id/example',
+        '  Atelier Nord: plugin Aurora Gallery 2.8.0 (aurora-gallery), open since …',
+        `  ${SHOP.name}: plugin Aurora Gallery 2.9.0 (aurora-gallery), open since …`,
+      ]);
+      assert.match(aube, /^LOW 4\.3\s+Aube <= 1\.4\.0 - Missing Authorization\n {2}https:\/\/www\.wordfence\.com\/threat-intel\/vulnerabilities\/id\/aube\n {2}Atelier Nord: theme Aube 1\.4\.0 \(aube\), open since/);
+      assert.deepEqual(notices.split('\n'), [
+        'Copyright 2026 Defiant Inc. License: Defiant licence (https://example.com/licence)',
+        'Copyright MITRE.',
+      ]);
       assert.match(api.requests.at(-1)?.url ?? '', /^\/api\/v1\/vulnerabilities\?status=open&per_page=100$/);
     });
 
