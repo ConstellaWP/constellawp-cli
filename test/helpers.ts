@@ -554,11 +554,14 @@ function serveArchive(request: RecordedRequest, response: ServerResponse, archiv
   });
 
   if (cutAt !== undefined && cutAt < body.length) {
-    // Close the connection the polite way (FIN) once the bytes are out, short
-    // of the announced length. destroy() sends a reset instead, and on Node 24
-    // the client sometimes saw it before the bytes: nothing was kept, so there
-    // was nothing to resume and the test failed now and then.
-    response.write(body.subarray(0, cutAt), () => response.socket?.end());
+    // Close the connection short of the announced length, as a dropped
+    // connection would, but only once the client has had time to read what
+    // was sent. When a fetch body stream errors, the chunks it holds unread
+    // are dropped: on Node 24 the close often came first, nothing was kept,
+    // there was nothing to resume, and the test failed now and then.
+    response.write(body.subarray(0, cutAt), () => {
+      setTimeout(() => response.socket?.end(), 250);
+    });
     return;
   }
 
