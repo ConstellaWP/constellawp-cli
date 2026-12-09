@@ -385,8 +385,9 @@ async function run(context: Context, profile: string, query: string, options: Ru
 }
 
 /**
- * Damien's rule: a backup is never decided in silence. Yes by default; no by
- * default when the last full backup is less than an hour old.
+ * A backup before updates is never decided in silence: the person is asked.
+ * Yes by default; no by default when the last full backup is less than an
+ * hour old.
  */
 async function askForBackup(
   context: Context,
