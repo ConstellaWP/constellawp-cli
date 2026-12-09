@@ -34,8 +34,9 @@ export function registerVulnerabilities(program: Command, context: Context): voi
     .addHelpText(
       'after',
       `
-Each finding comes with the notices its source's licence asks every display to
-show; they are printed under it, and kept in --json.
+Findings of one vulnerability are listed together, one line per site. The
+notices their sources' licences ask every display to show are printed once,
+at the end, and kept in --json on each finding.
 
 Examples:
   ${bin} vulnerabilities
@@ -78,30 +79,62 @@ async function list(context: Context, profile: string, query: string | undefined
     return;
   }
 
-  context.output.data(findings.map((finding) => renderFinding(finding, context.output.paint)).join('\n\n'));
+  context.output.data(renderFindings(findings, context.output.paint));
 }
 
-/** A finding as a few lines, with the notices its source asks every display to show. */
-export function renderFinding(finding: Vulnerability, paint: Painter): string {
-  const severity = (finding.severity ?? 'unrated').toUpperCase();
-  const score = finding.score === null ? '' : ` ${finding.score.toFixed(1)}`;
-  const component = finding.component;
-  const what = component.type === 'core' ? 'WordPress' : clean(component.name ?? component.slug ?? component.type);
-  const version = component.installed_version ? ` ${clean(component.installed_version)}` : '';
-  const when =
-    finding.status === 'resolved' ? `resolved ${relativeTime(finding.resolved_at)}` : `open since ${relativeTime(finding.opened_at)}`;
+/**
+ * The findings, one block per vulnerability with the sites it was found on,
+ * then the notices of their sources, once each. Each block keeps the link to
+ * its record, and the notices go with the list they were printed with, as the
+ * sources' licences ask.
+ */
+export function renderFindings(findings: Vulnerability[], paint: Painter): string {
+  const records = new Map<string, Vulnerability[]>();
 
-  const lines = [
-    `${severityColor(finding.severity, paint)(`${severity}${score}`)}  ${paint.bold(clean(finding.title ?? 'Untitled vulnerability'))}`,
-    `  ${clean(finding.site.name)}: ${component.type} ${what}${version}${component.slug && component.type !== 'core' ? paint.dim(` (${clean(component.slug)})`) : ''}, ${when}`,
-  ];
-
-  if (finding.cve !== null || finding.record_url !== null) {
-    lines.push(`  ${[finding.cve, finding.record_url].filter((value) => value !== null).map((value) => clean(value as string)).join('  ')}`);
+  for (const finding of findings) {
+    const key = recordKey(finding);
+    records.set(key, [...(records.get(key) ?? []), finding]);
   }
 
-  for (const notice of finding.notices) {
-    lines.push(paint.dim(`  ${noticeText(notice)}`));
+  const notices = new Set(findings.flatMap((finding) => finding.notices.map(noticeText)));
+  const blocks = [...records.values()].map((record) => renderRecord(record, paint));
+
+  if (notices.size > 0) {
+    blocks.push([...notices].map((notice) => paint.dim(notice)).join('\n'));
+  }
+
+  return blocks.join('\n\n');
+}
+
+/** What tells one vulnerability from another: its record, else what the finding says of it. */
+function recordKey(finding: Vulnerability): string {
+  if (finding.record_url !== null) {
+    return finding.record_url;
+  }
+
+  return finding.cve === null && finding.title === null ? `finding:${finding.id}` : `${finding.cve ?? ''}\n${finding.title ?? ''}`;
+}
+
+/** One vulnerability: its severity, title and record, then a line per site it was found on. */
+function renderRecord(findings: Vulnerability[], paint: Painter): string {
+  const first = findings[0] as Vulnerability;
+  const severity = (first.severity ?? 'unrated').toUpperCase();
+  const score = first.score === null ? '' : ` ${first.score.toFixed(1)}`;
+  const lines = [`${severityColor(first.severity, paint)(`${severity}${score}`)}  ${paint.bold(clean(first.title ?? 'Untitled vulnerability'))}`];
+
+  if (first.cve !== null || first.record_url !== null) {
+    lines.push(`  ${[first.cve, first.record_url].filter((value) => value !== null).map((value) => clean(value as string)).join('  ')}`);
+  }
+
+  for (const finding of findings) {
+    const component = finding.component;
+    const what = component.type === 'core' ? 'WordPress' : clean(component.name ?? component.slug ?? component.type);
+    const version = component.installed_version ? ` ${clean(component.installed_version)}` : '';
+    const slug = component.slug && component.type !== 'core' ? paint.dim(` (${clean(component.slug)})`) : '';
+    const when =
+      finding.status === 'resolved' ? `resolved ${relativeTime(finding.resolved_at)}` : `open since ${relativeTime(finding.opened_at)}`;
+
+    lines.push(`  ${clean(finding.site.name)}: ${component.type} ${what}${version}${slug}, ${when}`);
   }
 
   return lines.join('\n');

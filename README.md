@@ -150,7 +150,7 @@ constellawp vulnerabilities shop.example.com --severity critical
 constellawp vulnerabilities --status resolved --json
 ```
 
-Each finding is shown with the notices its source's licence asks every display to show, and `--json` keeps them.
+A vulnerability found on several sites is listed once, with a line per site and the link to its record. The notices its source's licence asks every display to show are printed once, at the end of the list; `--json` keeps them on each finding.
 
 ### Following a job: `--wait`
 

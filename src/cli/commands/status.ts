@@ -31,12 +31,25 @@ async function status(context: Context, profile: string, json: boolean): Promise
   }
 
   if (overview.attention > 0) {
+    const commands = attentionCommands(overview, context.bin);
+
     context.output.data('');
     context.output.data(
       context.output.paint.yellow(`${plural(overview.attention, 'thing needs', 'things need')} attention.`)
-        + context.output.paint.dim(` See them with: ${context.bin} jobs list --status failed, ${context.bin} vulnerabilities`),
+        + (commands.length === 0 ? '' : context.output.paint.dim(` See ${overview.attention === 1 ? 'it' : 'them'} with: ${commands.join(', ')}`)),
     );
   }
+}
+
+/** The commands that show what "attention" counts, and only those with something to show. */
+export function attentionCommands(overview: Overview, bin: string): string[] {
+  const { sites, jobs, vulnerabilities } = overview;
+
+  return [
+    sites.offline + sites.disconnected > 0 ? `${bin} sites list` : null,
+    jobs.failed_last_24h > 0 ? `${bin} jobs list --status failed` : null,
+    (vulnerabilities?.critical ?? 0) + (vulnerabilities?.high ?? 0) > 0 ? `${bin} vulnerabilities` : null,
+  ].filter((command): command is string => command !== null);
 }
 
 /** The overview as label and value pairs, for the terminal. */
