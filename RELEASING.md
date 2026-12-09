@@ -8,29 +8,51 @@ Nothing in this repository holds an npm token, and none should ever be added.
 
 These belong to the owner of the npm account and of the GitHub organization.
 
-1. **Reserve the names on npm**, from your own account with two-factor authentication, by publishing placeholders by hand (a name is only reserved by publishing):
-   - `constellawp` at version `0.0.0`, with a README;
-   - `cswp` at version `0.0.0`, whose README says to install `constellawp`;
-   - the `@constellawp` organization, on npmjs.com.
-2. **Declare the trusted publisher** on npmjs.com, in the settings of the `constellawp` package (Trusted publishing → GitHub Actions):
+1. **The names on npm.**
+   - `constellawp` is reserved: a placeholder `0.0.0` (a README, no code) was published by hand from the `damiengorin` account on 2026-12-09. A trusted publisher can only be added to a package that exists.
+   - `cswp` **cannot be published**, by anyone: npm refuses the name as too similar to existing packages (`css`, `csv`, `swr`…). The `cswp` command comes from the `constellawp` package's `bin`, so it works after `npm install -g constellawp`. Never document `npm install -g cswp` or `npx cswp`: only `constellawp` installs.
+   - Create the `@constellawp` organization on npmjs.com (free plan, public packages), so the scope is ours. Do not name a user account `constellawp`: a user's name is its scope, and it would take `@constellawp`.
+2. **On GitHub**, create the `npm` environment (Settings → Environments) and, if you want a second approval before the workflow even runs, add yourself as a required reviewer. Restrict it to tags matching `v*`. Protect the `v*` tags and the `main` branch.
+3. **Make the repository public.** npm attaches provenance (which commit and which workflow built the package) only to packages published from a public repository.
+4. **Pick the Homebrew tap**: a public repository named `homebrew-tap` under the account of your choice. The README says `brew install constellawp/tap/constellawp`, which assumes `github.com/ConstellaWP/homebrew-tap`; change it if the tap lives elsewhere.
+
+## The day of the first release
+
+5. **Declare the trusted publisher** on npmjs.com, in the settings of the `constellawp` package (Trusted publishing → GitHub Actions), **only when you are ready to tag**:
    - Organization or user: `ConstellaWP`
    - Repository: `constellawp-cli`
    - Workflow filename: `publish.yml`
    - Environment name: `npm`
    - Allowed actions: staged publishing is always allowed; leave direct `npm publish` off.
-3. **Then** turn off token publishing for the package (Settings → Publishing access → "Require two-factor authentication and disallow tokens").
-4. **On GitHub**, create the `npm` environment (Settings → Environments) and, if you want a second approval before the workflow even runs, add yourself as a required reviewer. Restrict it to tags matching `v*`. Protect the `v*` tags and the `main` branch.
-5. **Make the repository public.** npm attaches provenance (which commit and which workflow built the package) only to packages published from a public repository.
-6. **Pick the Homebrew tap**: a public repository named `homebrew-tap` under the account of your choice. The README says `brew install constellawp/tap/constellawp`, which assumes `github.com/ConstellaWP/homebrew-tap`; change it if the tap lives elsewhere.
+
+   A new trusted publisher configuration **expires if it has not published within 2 days**. It can then no longer be used or edited: delete it, create a new one, and publish within 2 days.
+6. Release `0.1.0` as below, and approve it.
+7. **Then** turn off token publishing for the package (Settings → Publishing access → "Require two-factor authentication and disallow tokens"). The trusted publisher keeps working: it does not use tokens.
 
 ## Each release
 
-1. On `main`, with CI green, set the version and tag it:
+1. Set the version and tag it, with CI green.
+
+   If `main` accepts direct pushes:
 
    ```sh
    npm version 0.1.0 -m "Release %s"   # updates package.json and package-lock.json, commits, tags v0.1.0
    git push origin main v0.1.0
    ```
+
+   If `main` is protected, the version goes through a pull request, and the tag is set on `main` once it is merged:
+
+   ```sh
+   git switch -c release/0.1.0 origin/main
+   npm version 0.1.0 --no-git-tag-version   # package.json and package-lock.json only
+   git commit -am "Release 0.1.0"
+   git push origin release/0.1.0             # open the pull request, merge it
+   git fetch origin
+   git tag v0.1.0 origin/main                # the merged commit, whose package.json says 0.1.0
+   git push origin v0.1.0
+   ```
+
+   The workflow refuses a tag that does not match `package.json`.
 
    A pre-release (`0.2.0-beta.1`) is staged under the `next` dist-tag, never `latest`.
 
