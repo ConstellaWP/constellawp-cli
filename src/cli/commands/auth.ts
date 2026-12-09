@@ -12,13 +12,11 @@ import {
 import type { Me } from '../../api/types.js';
 import { openInBrowser } from '../browser.js';
 import { validateProfileName } from '../config.js';
-import type { Context, Credentials } from '../context.js';
-import { CliError, UsageError } from '../errors.js';
+import { TOKENS_PATH, type Context, type Credentials } from '../context.js';
+import { CliError, ExitCode, UsageError } from '../errors.js';
 import { clean } from '../output.js';
 import { readAll, readSecret } from '../prompt.js';
 import { openSession, type GlobalOptions, type ReadOptions } from './shared.js';
-
-const TOKENS_PATH = '/settings/security';
 
 export function registerAuth(program: Command, context: Context): void {
   const auth = program.command('auth').description('Log in, log out and check which token is in use');
@@ -78,7 +76,7 @@ async function login(context: Context, profile: string, browser: boolean): Promi
 
   if (io.stdin.isTTY === true) {
     const page = `${loginOrigin}${TOKENS_PATH}`;
-    output.info(`Create an API token in ConstellaWP, under Settings → Security:\n  ${page}`);
+    output.info(`Create an API token in ConstellaWP, under Settings → API tokens:\n  ${page}`);
 
     if (browser && io.stderr.isTTY === true && (await openInBrowser(page))) {
       output.info('The page is open in your browser.');
@@ -118,7 +116,7 @@ async function login(context: Context, profile: string, browser: boolean): Promi
     if (error instanceof ApiError && error.status === 401) {
       throw new CliError(
         `${new URL(client.origin).host} refused this token: it does not exist, has expired or was revoked.`,
-        undefined,
+        ExitCode.Unauthenticated,
         `Copy it again from ${client.origin}${TOKENS_PATH}, or create a new one.`,
       );
     }
