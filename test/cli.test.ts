@@ -3,6 +3,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { ExitCode } from '../src/cli/errors.js';
+import { VERSION } from '../src/cli/version.js';
 import { backup, OTHER_TOKEN, runCli, SITES, startFakeApi, temporaryDirectory, TOKEN, type MockServer } from './helpers.js';
 
 const POSIX = process.platform !== 'win32';
@@ -126,7 +127,10 @@ describe('command line', () => {
     it('identifies itself in the User-Agent', async () => {
       await runCli(['sites', 'list', '--json'], { env });
 
-      assert.match(api.requests.at(-1)?.headers['user-agent'] ?? '', /^ConstellaWP-CLI\/0\.0\.0 \(Node\/\d+\.\d+\.\d+; \w+\)$/);
+      // The version is the package's own, whatever it is
+      const version = VERSION.replaceAll('.', '\\.');
+      assert.match(api.requests.at(-1)?.headers['user-agent'] ?? '', new RegExp(`^ConstellaWP-CLI/${version} \\(Node/\\d+\\.\\d+\\.\\d+; \\w+\\)$`));
+      assert.notEqual(VERSION, '0.0.0-unknown');
     });
   });
 
