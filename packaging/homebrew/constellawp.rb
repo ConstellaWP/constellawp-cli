@@ -9,8 +9,8 @@
 class Constellawp < Formula
   desc "Command-line client for ConstellaWP, the WordPress fleet maintenance service"
   homepage "https://constellawp.com"
-  url "https://registry.npmjs.org/constellawp/-/constellawp-0.1.0.tgz"
-  sha256 "f3c1e687744891fc0e4f746441d96f6b02d1c63e0887b45e368b59b0fcd9fed7"
+  url "https://registry.npmjs.org/constellawp/-/constellawp-0.1.1.tgz"
+  sha256 "1caf774ec6bca8c361708e85fa6499792a142e9f2ce61611a415f0458ca7522b"
   license "MIT"
 
   depends_on "node"
